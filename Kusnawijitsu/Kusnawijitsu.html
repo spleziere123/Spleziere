@@ -1,0 +1,341 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>BJJ Technik-Kreis</title>
+  <style>
+    :root { --center-size:140px; --outer-size:110px; }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      font-family: Inter, system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 14px;
+      padding: 14px;
+      transition: background 0.25s ease;
+    }
+    header { width:100%; max-width:1100px; display:flex; justify-content:space-between; align-items:center; gap:12px; }
+    h1 { margin:0; font-size:1.1rem; }
+    .belt-buttons { display:flex; gap:8px; flex-wrap:wrap; }
+    .belt-buttons button {
+      padding:8px 12px; border-radius:10px; border:none; cursor:pointer;
+      background: rgba(255,255,255,0.9); box-shadow:0 3px 8px rgba(0,0,0,0.08); font-weight:900;
+    }
+    .belt-buttons button.active { background:#111; color:#fff; }
+
+    main { width:100%; max-width:1100px; display:flex; gap:20px; align-items:flex-start; justify-content:center; }
+    .diagram-wrap { position:relative; width:min(80vmin,720px); height:min(80vmin,720px); max-width:720px; max-height:720px; }
+    .diagram { position:relative; width:100%; height:100%; overflow:visible; background: transparent; border-radius:50%; }
+    .link-svg { position:absolute; inset:0; pointer-events:none; display:block; }
+
+    .center-node {
+      position:absolute; left:50%; top:50%;
+      width:var(--center-size); height:var(--center-size);
+      transform:translate(-50%,-50%); border-radius:50%;
+      display:flex; align-items:center; justify-content:center; text-align:center;
+      padding:12px; color:#fff; font-weight:700; box-shadow:0 8px 22px rgba(0,0,0,0.18);
+      cursor:pointer; user-select:none;
+    }
+    .center-name { font-size:1rem; line-height:1.05; padding:6px; }
+
+    .outer-node {
+      position:absolute; width:var(--outer-size); height:var(--outer-size);
+      border-radius:50%; background:#fff; border:2px solid rgba(0,0,0,0.08);
+      display:flex; align-items:center; justify-content:center; text-align:center; padding:10px;
+      box-shadow:0 6px 14px rgba(0,0,0,0.12); font-weight:600; font-size:0.85rem; cursor:pointer;
+      transition: transform 160ms ease, box-shadow 160ms ease;
+    }
+    .outer-node:hover { transform: translateY(-6px); box-shadow:0 12px 28px rgba(0,0,0,0.18); }
+
+    .info { width:320px; max-width:33%; min-width:220px; background: rgba(255,255,255,0.92); border-radius:12px; padding:14px; box-shadow:0 8px 22px rgba(0,0,0,0.08); display:flex; flex-direction:column; gap:8px; }
+    .info h3 { margin:0; font-size:1rem; }
+    .desc { font-size:0.95rem; color:#111827; opacity:0.95; max-height:320px; overflow:auto; white-space:pre-line; }
+    .controls { display:flex; gap:8px; margin-top:6px; }
+    .controls button { padding:8px 10px; border-radius:8px; border:none; background:#111; color:#fff; cursor:pointer; font-weight:700; }
+
+    .status { font-size:0.88rem; color:#111827; opacity:0.7; }
+
+    .tech-list {
+      position: fixed; bottom: 12px; right: 12px; width: 260px; max-height: 340px; overflow-y:auto;
+      border-radius: 10px; box-shadow: 0 6px 18px rgba(0,0,0,0.18); font-size:0.9rem; background:rgba(255,255,255,0.95);
+    }
+    .tech-list h4 { margin:0; padding:10px; font-weight:700; }
+    .tech-list ul { list-style:none; margin:0; padding:0 8px 8px 8px; }
+    .tech-list li { padding:8px; border-radius:6px; cursor:pointer; }
+    .tech-list li:hover { background: rgba(0,0,0,0.06); }
+
+    @media (max-width:880px) {
+      main { flex-direction:column; align-items:center; }
+      .info { width:90%; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>KUSNAWI:JITSU</h1>
+    <div class="belt-buttons" id="beltButtons"></div>
+  </header>
+
+  <main>
+    <div class="diagram-wrap">
+      <div class="diagram" id="diagram">
+        <svg class="link-svg" id="linkSvg" xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="none"></svg>
+        <div class="center-node" id="centerNode" aria-label="Aktuelle Technik">
+          <div class="center-name" id="centerName">Lade...</div>
+        </div>
+      </div>
+    </div>
+
+    <aside class="info" id="infoPanel" aria-live="polite">
+      <h3 id="infoTitle">Technik</h3>
+      <div class="desc" id="infoDesc">Beschreibung der Technik</div>
+      <div class="controls">
+        <button id="backBtn">Zurück</button>
+        <button id="resetBtn">Reset</button>
+      </div>
+      <div class="status" id="infoStatus"></div>
+    </aside>
+  </main>
+
+  <div class="tech-list" id="techList">
+    <h4 id="techListTitle">Techniken</h4>
+    <ul id="techListItems"></ul>
+  </div>
+
+  <!-- WICHTIG: techniques.js muss genau diese Variable "belts" definieren -->
+  <script src="techniques.js"></script>
+
+  <script>
+  window.addEventListener('DOMContentLoaded', () => {
+    // Sanity-check: ist die Daten-Datei geladen?
+    if (typeof belts === 'undefined' || !belts) {
+      document.body.innerHTML = '<div style="padding:30px;font-family:Arial,sans-serif;">Fehler: techniques.js wurde nicht geladen oder die Variable <code>belts</code> fehlt. Stelle sicher, dass techniques.js im selben Ordner liegt und <code>const belts = {...}</code> definiert.</div>';
+      console.error('Fehler: belts ist nicht definiert. Prüfe techniques.js');
+      return;
+    }
+
+    // DOM-Elemente
+    const beltButtons = document.getElementById('beltButtons');
+    const diagram = document.getElementById('diagram');
+    const linkSvg = document.getElementById('linkSvg');
+    const centerNode = document.getElementById('centerNode');
+    const centerNameEl = document.getElementById('centerName');
+    const infoTitle = document.getElementById('infoTitle');
+    const infoDesc = document.getElementById('infoDesc');
+    const infoStatus = document.getElementById('infoStatus');
+    const techList = document.getElementById('techList');
+    const techListItems = document.getElementById('techListItems');
+    const techListTitle = document.getElementById('techListTitle');
+    const backBtn = document.getElementById('backBtn');
+    const resetBtn = document.getElementById('resetBtn');
+
+    // State
+    let currentBelt = (belts.white ? 'white' : Object.keys(belts)[0]);
+    let historyStack = [];
+    let currentCenterName = null;
+
+    // util
+    function findTechnique(name) {
+      const list = (belts[currentBelt] && belts[currentBelt].techniques) || [];
+      return list.find(t => t.name === name);
+    }
+    function pickCenterColor(belt) {
+      switch (belt) {
+        case 'white': return '#2563eb';
+        case 'blue': return '#0b63d8';
+        case 'purple': return '#6b21a8';
+        case 'brown': return '#6b4a2a';
+        case 'black': return '#111827';
+        default: return '#2563eb';
+      }
+    }
+
+    // render functions
+    function renderTechList() {
+      const beltObj = belts[currentBelt];
+      techList.style.background = beltObj.color || 'rgba(255,255,255,0.95)';
+      techListTitle.textContent = `${currentBelt.charAt(0).toUpperCase() + currentBelt.slice(1)} Techniken`;
+      techListItems.innerHTML = '';
+      (beltObj.techniques || []).forEach(t => {
+        const li = document.createElement('li');
+        li.textContent = t.name;
+        li.onclick = () => { historyStack.push(currentCenterName); currentCenterName = t.name; renderDiagram(); };
+        techListItems.appendChild(li);
+      });
+    }
+
+    function renderInfoPanel(techObj) {
+      infoTitle.textContent = techObj.name || '—';
+      infoDesc.textContent = techObj.desc || 'Keine Beschreibung.';
+      infoStatus.textContent = `${currentBelt.charAt(0).toUpperCase() + currentBelt.slice(1)} — ${ (techObj.followUps || []).length } Folgetechniken`;
+    }
+
+    function clearOuterNodesAndLines() {
+      Array.from(diagram.querySelectorAll('.outer-node')).forEach(n => n.remove());
+      while (linkSvg.firstChild) linkSvg.removeChild(linkSvg.firstChild);
+    }
+
+    function renderDiagram() {
+      // sanity
+      const beltObj = belts[currentBelt];
+      if (!beltObj) return;
+
+      // set body bg
+      document.body.style.background = beltObj.color || '#ffffff';
+
+      // ensure center technique
+      if (!currentCenterName) {
+        const first = (beltObj.techniques && beltObj.techniques[0]);
+        currentCenterName = first ? first.name : 'Keine Technik';
+        historyStack = [];
+      }
+
+      const techObj = findTechnique(currentCenterName) || { name: currentCenterName, desc: 'Keine Beschreibung', followUps: [] };
+
+      // update center
+      centerNameEl.textContent = techObj.name;
+      centerNode.style.background = pickCenterColor(currentBelt);
+      centerNode.title = techObj.desc || '';
+
+      // update info
+      renderInfoPanel(techObj);
+
+      // clear previous
+      clearOuterNodesAndLines();
+
+      // compute sizes & SVG viewBox
+      const rect = diagram.getBoundingClientRect();
+      const width = Math.max(300, rect.width);
+      const height = Math.max(300, rect.height);
+      linkSvg.setAttribute('viewBox', `0 0 ${width} ${height}`);
+      linkSvg.setAttribute('width', width);
+      linkSvg.setAttribute('height', height);
+
+      // placement params
+      const cx = width / 2;
+      const cy = height / 2;
+      const outerSize = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--outer-size')) || 110;
+      const radius = Math.max(80, Math.min(width, height) / 2 - outerSize - 18);
+
+      const followUps = techObj.followUps || [];
+
+      if (followUps.length === 0) {
+        const hint = document.createElement('div');
+        hint.className = 'outer-node';
+        hint.textContent = 'Keine Folgetechniken';
+        hint.style.left = `${cx - outerSize/2}px`;
+        hint.style.top = `${cy - radius - outerSize/2 - 6}px`;
+        diagram.appendChild(hint);
+        return;
+      }
+
+      // create outer nodes & SVG lines
+      followUps.forEach((name, i) => {
+        const angle = (i / followUps.length) * Math.PI * 2 - Math.PI / 2; // start at top
+        const x = cx + Math.cos(angle) * radius;
+        const y = cy + Math.sin(angle) * radius;
+
+        // create node
+        const node = document.createElement('div');
+        node.className = 'outer-node';
+        node.textContent = name;
+        node.title = name;
+        node.style.left = `${x - outerSize/2}px`;
+        node.style.top = `${y - outerSize/2}px`;
+
+        node.addEventListener('click', () => {
+          historyStack.push(currentCenterName);
+          currentCenterName = name;
+          renderDiagram();
+        });
+
+        diagram.appendChild(node);
+
+        // svg line
+        const line = document.createElementNS('http://www.w3.org/2000/svg','line');
+        line.setAttribute('x1', cx);
+        line.setAttribute('y1', cy);
+        line.setAttribute('x2', x);
+        line.setAttribute('y2', y);
+        line.setAttribute('stroke', 'rgba(0,0,0,0.12)');
+        line.setAttribute('stroke-width', '2');
+        line.setAttribute('stroke-linecap', 'round');
+        linkSvg.appendChild(line);
+      });
+    }
+
+    // belt buttons init
+    function initBeltButtons() {
+      beltButtons.innerHTML = '';
+      Object.keys(belts).forEach(b => {
+        const btn = document.createElement('button');
+        btn.textContent = b.charAt(0).toUpperCase()+b.slice(1);
+        btn.dataset.belt = b;
+        btn.style.background = belts[b].color || '';
+        btn.addEventListener('click', () => {
+          currentBelt = b;
+          const first = (belts[b].techniques && belts[b].techniques[0]);
+          currentCenterName = first ? first.name : null;
+          historyStack = [];
+          // active class
+          beltButtons.querySelectorAll('button').forEach(x => x.classList.remove('active'));
+          btn.classList.add('active');
+          renderTechList();
+          renderDiagram();
+        });
+        beltButtons.appendChild(btn);
+      });
+
+      // set initial active
+      const defaultBtn = beltButtons.querySelector(`button[data-belt="${currentBelt}"]`) || beltButtons.querySelector('button');
+      if (defaultBtn) defaultBtn.classList.add('active');
+    }
+
+    // back/reset
+    backBtn.addEventListener('click', () => {
+      if (historyStack.length === 0) return;
+      currentCenterName = historyStack.pop();
+      renderDiagram();
+    });
+    resetBtn.addEventListener('click', () => {
+      const first = (belts[currentBelt].techniques && belts[currentBelt].techniques[0]);
+      currentCenterName = first ? first.name : null;
+      historyStack = [];
+      renderDiagram();
+    });
+
+    // center click: optional: jump to belt-first
+    centerNode.addEventListener('click', () => {
+      const first = (belts[currentBelt].techniques && belts[currentBelt].techniques[0]);
+      if (first && first.name !== currentCenterName) {
+        historyStack.push(currentCenterName);
+        currentCenterName = first.name;
+        renderDiagram();
+      }
+    });
+
+    // responsive
+    let resizeTimer;
+    window.addEventListener('resize', () => {
+      clearTimeout(resizeTimer);
+      resizeTimer = setTimeout(renderDiagram, 120);
+    });
+
+    // initial state
+    if (!currentCenterName) {
+      const first = (belts[currentBelt].techniques && belts[currentBelt].techniques[0]);
+      currentCenterName = first ? first.name : null;
+    }
+
+    // init UI
+    initBeltButtons();
+    renderTechList();
+    renderDiagram();
+  });
+  </script>
+</body>
+</html>
